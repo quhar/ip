@@ -16,6 +16,7 @@ var (
 var headerKey = "X-Forwarded-For"
 
 func fromRequest(req *http.Request) (net.IP, error) {
+	log.Printf("%+v", req.Header)
 	xff := req.Header.Get(headerKey)
 	userIP := net.ParseIP(xff)
 	if userIP == nil {
