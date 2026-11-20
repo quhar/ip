@@ -64,9 +64,9 @@ jobs:
         if: github.event_name != 'pull_request'
         uses: docker/login-action@v3
         with:
-          registry: git.kucharczyk.im
-          username: ${{ github.actor }}
-          password: ${{ secrets.REGISTRY_TOKEN || github.token }}
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.repository_owner }}
+          password: ${{ secrets.CONTAINER_PUSHER }}
 
       - name: Push Docker image
         if: github.event_name != 'pull_request'
