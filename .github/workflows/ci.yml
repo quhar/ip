@@ -5,6 +5,8 @@ on:
     branches:
       - main
       - master
+    tags:
+      - 'v*'
   pull_request:
   schedule:
     # Weekly rebuild every Monday at 03:00 UTC to pick up latest Go,
@@ -12,6 +14,13 @@ on:
     # before Watchtower runs at 04:00.
     - cron: '0 3 * * 1'
   workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE: ghcr.io/quhar/ip
 
 jobs:
   test-build-push:
@@ -26,7 +35,12 @@ jobs:
           if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             BUILD_ARGS="--pull --no-cache"
           fi
-          docker build $BUILD_ARGS -t git.kucharczyk.im/kuchar/ip:latest .
+          SHORT_SHA="${GITHUB_SHA::7}"
+          docker build $BUILD_ARGS \
+            --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+            -t "${IMAGE}:latest" \
+            -t "${IMAGE}:sha-${SHORT_SHA}" \
+            .
 
       - name: Smoke test container image
         run: |
@@ -41,7 +55,7 @@ jobs:
 
           docker network create "$NET"
           docker run -d --name "$CTR" --network "$NET" --read-only \
-            git.kucharczyk.im/kuchar/ip:latest
+            "${IMAGE}:latest"
 
           docker run --rm --network "$NET" golang:latest sh -euc "
             for i in \$(seq 1 20); do
@@ -60,14 +74,21 @@ jobs:
             echo 'All smoke tests passed!'
           "
 
-      - name: Log in to Gitea Container Registry
+      - name: Log in to GitHub Container Registry
         if: github.event_name != 'pull_request'
         uses: docker/login-action@v4
         with:
-          registry: git.kucharczyk.im
-          username: ${{ github.repository_owner }}
-          password: ${{ secrets.CONTAINER_PUSHER }}
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Push Docker image
         if: github.event_name != 'pull_request'
-        run: docker push git.kucharczyk.im/kuchar/ip:latest
+        run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
+          docker push "${IMAGE}:latest"
+          docker push "${IMAGE}:sha-${SHORT_SHA}"
+          if [ "${GITHUB_REF_TYPE:-}" = "tag" ]; then
+            docker tag "${IMAGE}:latest" "${IMAGE}:${GITHUB_REF_NAME}"
+            docker push "${IMAGE}:${GITHUB_REF_NAME}"
+          fi
